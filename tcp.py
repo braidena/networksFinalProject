@@ -1,14 +1,13 @@
 """
 TCP Congestion Control and Flow Control Simulation
-CSE 3231 - Spring 2026
-Demonstrates: Slow Start, Congestion Avoidance, Fast Retransmit,
-              Fast Recovery, and Receiver-side Flow Control (rwnd)
+Braiden Ames
+Conor Shanley
+Brody Williams
 """
 
 import random
-import sys
 
-# ─── ANSI colours ────────────────────────────────────────────────────────────
+# ANSI colours
 RESET  = "\033[0m"
 BOLD   = "\033[1m"
 CYAN   = "\033[96m"
@@ -19,18 +18,17 @@ MAGENTA= "\033[95m"
 BLUE   = "\033[94m"
 GREY   = "\033[90m"
 
-# ─── Configuration ────────────────────────────────────────────────────────────
+# Configuration
 MAX_SEGMENTS    = 60        # total segments the sender wants to transmit
 MSS             = 1         # maximum segment size (1 = 1 segment unit)
 INITIAL_SSTHRESH= 16        # initial slow-start threshold
 RECEIVER_BUFFER = 30        # receiver buffer size (rwnd ceiling)
 LOSS_PROBABILITY= 0.08      # 8% random loss probability per RTT evaluation
 TRIPLE_DUP_PROB = 0.12      # probability that a loss triggers triple-dup ACK
-SEED            = 44
+SEED            = random.randint(0,100)
 
-random.seed(SEED)
 
-# ─── State ────────────────────────────────────────────────────────────────────
+# State
 cwnd        = 1.0           # congestion window (segments)
 ssthresh    = INITIAL_SSTHRESH
 rwnd        = RECEIVER_BUFFER   # receiver advertised window (flow control)
@@ -50,7 +48,7 @@ stats = {
 
 history = []   # list of dicts for summary table
 
-# ─── Helpers ─────────────────────────────────────────────────────────────────
+# Helpers
 
 def bar(value, max_val=40, char="█", colour=GREEN):
     filled = int(round(value / max_val * 30))
@@ -72,6 +70,7 @@ def print_header():
     print(f"  Initial ssthresh : {INITIAL_SSTHRESH}")
     print(f"  Receiver buffer  : {RECEIVER_BUFFER} (rwnd)")
     print(f"  Loss probability : {LOSS_PROBABILITY*100:.0f}%")
+    print(f"  Seed: {SEED}")
     print(BOLD + "-" * 78 + RESET)
     print(f"  {'RTT':>4}  {'Phase':<18} {'cwnd':>6} {'ssthresh':>9} "
           f"{'rwnd':>6} {'eff_wnd':>8} {'sent':>6}  Window Bar")
@@ -97,7 +96,7 @@ def print_rtt(rtt_num, phase_name, cwnd_val, ssth, rwnd_val, eff, sent, event=""
     print(f"  {rtt_num:>4}  {pc}{phase_name:<18}{RESET} {cwnd_val:>6.1f} "
           f"{ssth:>9}  {rwnd_val:>5}  {eff:>7.1f}  {sent:>5}  {eff_bar}{event_str}")
 
-# ─── Main simulation loop ─────────────────────────────────────────────────────
+# Main simulation loop
 
 def run():
     global cwnd, ssthresh, rwnd, sent_total, rtt, phase
@@ -107,20 +106,20 @@ def run():
     while sent_total < MAX_SEGMENTS:
         rtt += 1
 
-        # ── Flow control: update rwnd ──────────────────────────────────────
+        # Flow control: update rwnd
         rwnd = simulate_rwnd(rtt)
 
-        # ── Effective window = min(cwnd, rwnd) ────────────────────────────
+        # Effective window = min(cwnd, rwnd)
         eff_wnd = min(cwnd, rwnd)
         segments_this_rtt = min(max(1, int(eff_wnd)), MAX_SEGMENTS - sent_total)
 
-        # ── Determine phase label ─────────────────────────────────────────
+        # Determine phase label
         if cwnd < ssthresh:
             phase = "Slow Start"
         else:
             phase = "Congestion Avoid"
 
-        # ── Simulate loss ─────────────────────────────────────────────────
+        # Simulate loss
         loss_event = random.random() < LOSS_PROBABILITY
         triple_dup  = loss_event and (random.random() < TRIPLE_DUP_PROB)
         timeout     = loss_event and not triple_dup
@@ -128,7 +127,7 @@ def run():
         event_label = ""
 
         if timeout:
-            # ── Timeout: reset cwnd to 1, halve ssthresh ─────────────────
+            # Timeout: reset cwnd to 1, halve ssthresh
             event_label = f"{RED}TIMEOUT{RESET}"
             stats["timeouts"] += 1
             ssthresh = max(int(cwnd / 2), 1)
@@ -142,7 +141,7 @@ def run():
             stats["slow_start_rtts"] += 1
 
         elif triple_dup:
-            # ── Triple Dup ACK: Fast Retransmit → Fast Recovery ───────────
+            # Triple Dup ACK: Fast Retransmit → Fast Recovery
             event_label = f"{MAGENTA}3-DUP ACK{RESET}"
             stats["triple_dup_acks"] += 1
             ssthresh = max(int(cwnd / 2), 1)
@@ -157,7 +156,7 @@ def run():
             # Next RTT will continue in Congestion Avoidance from ssthresh
 
         else:
-            # ── Normal delivery ───────────────────────────────────────────
+            # Normal delivery
             sent_total += segments_this_rtt
             sent_total  = min(sent_total, MAX_SEGMENTS)
 
@@ -170,7 +169,7 @@ def run():
             history.append(dict(rtt=rtt, phase=phase, cwnd=cwnd,
                                 ssthresh=ssthresh, rwnd=rwnd, event=event_label))
 
-            # ── Window growth ─────────────────────────────────────────────
+            # Window growth
             if phase == "Slow Start":
                 cwnd = min(cwnd * 2, ssthresh)      # double each RTT
                 stats["slow_start_rtts"] += 1
@@ -184,7 +183,7 @@ def run():
         # Safety cap
         cwnd = min(cwnd, rwnd, 50)
 
-    # ── Final summary ──────────────────────────────────────────────────────
+    # Final summary
     print(BOLD + "=" * 78 + RESET)
     print(BOLD + f"  Simulation complete in {rtt} RTTs — all {MAX_SEGMENTS} segments delivered." + RESET)
     print(BOLD + "=" * 78 + RESET)
